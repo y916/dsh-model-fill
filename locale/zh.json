@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "模型能力补全",
+    "description": "为自定义 pi-ai 模型补齐上下文窗口、输出上限、图片输入与思考档位：查得到的按 models.dev 的事实写入，查不到的按可配置的默认值补齐。",
+    "detail": "docs/DETAIL.md"
+  }
+}
