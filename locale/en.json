@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Model capability fill",
-    "description": "Add context window, output cap, image input and thinking levels to custom pi-ai models: real facts from models.dev when the model is known, configurable defaults otherwise.",
+    "description": "Add context window, output cap, image input and thinking levels to custom pi-ai models: real facts from models.dev when known, configurable defaults otherwise. Also syncs each gateway model list at startup, daily, or on demand.",
     "detail": "docs/DETAIL.md"
   }
 }

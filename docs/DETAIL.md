@@ -2,70 +2,89 @@
 
 ## What it does
 
-`dsh-model-fill` adds the four capability fields a custom pi-ai model often
-lacks — `contextWindow`, `maxTokens`, `input` and `reasoningEfforts` — from two
-sources, in one pass:
+`dsh-model-fill` works on the model entries of every configured pi-ai
+provider, in two steps.
 
-1. **Facts**, when the model is known. The host downloads
-   [models.dev](https://models.dev), keeps only the limits, image support and
-   thinking levels, and matches every configured model id against it. Matching
-   is exact id first, then the id with a reseller suffix or vendor namespace
-   removed, then the display name. When several catalog entries carry one id,
-   the route's vendor wins: its namespace, its `baseURL` host and its
-   `apiKeyEnv` are compared with the catalog provider identity, and a
-   first-party vendor is preferred over a reseller. Two equally strong entries
-   that state *different* facts are reported as unconfirmed rather than guessed.
-2. **Defaults**, when the model is not known (or the catalog contradicts
-   itself): the context window, output cap, image toggle and thinking ladder
-   typed into the card.
+**Capabilities.** `contextWindow`, `maxTokens`, `input` and `reasoningEfforts`
+come from [models.dev](https://models.dev) when the model is known there, and
+from the defaults on the card otherwise. Matching is exact id first, then the
+id with a reseller suffix or vendor namespace removed, then the display name.
+When several catalog entries carry one id, the route's vendor decides — its
+namespace, its `baseURL` host and its `apiKeyEnv` are compared with the catalog
+provider identity, and a first-party vendor is preferred over a reseller. Two
+equally strong entries stating different facts are reported as unconfirmed and
+take the defaults.
 
-The card sits at the bottom of **Settings → Models** and shows the plan before
-anything is written: every row names its source (`vendor/model`, `unlisted` or
-`unconfirmed`) and the fields it would receive.
+**Model list sync.** Every provider that declares a `baseURL` is asked what
+models it currently serves. Ids the configuration lacks are appended (with the
+context window, output cap and image support the gateway declared); configured
+ids the gateway no longer lists are removed, unless that switch is off. A
+failed or empty listing never adds or removes anything, and a provider without
+an endpoint — a pi-ai catalog route — is skipped rather than guessed at.
 
-## Usage
+## When it runs
 
-1. Open **Settings → Models**.
-2. Adjust the defaults if the shipped ones (1M context, 64K output, image on,
-   `low,medium,high`) do not fit.
-3. Leave **Fill blank fields only** on to keep every value you already set, or
-   clear it to let the catalog restate them.
-4. Press **Apply**.
+| Trigger | Behaviour |
+|---|---|
+| Ten seconds after DSH starts | refresh catalog, sync lists, fill capabilities, write directly |
+| Daily at the configured local time (03:30) | same |
+| **Sync all** on the card | same, immediately |
+| **Apply** on the card | re-fill capabilities only, never touches the list |
 
-Writes go through the official settings service, which is the same path the
-Models page itself uses: only `providers.*.models.*` fields change, the rest of
-the profile patch — comments, other plugins, `!!js` expressions — is preserved.
-A revision conflict (the Models page saved while this ran) is retried once
-against the fresh revision.
+Automatic runs use the row's `config` from the profile patch:
+
+```yaml
+- id: dsh-model-fill
+  name: 'dsh-model-fill'
+  config:
+    onStartup: true
+    daily: true
+    dailyAt: '03:30'
+    onlyEmpty: true
+    prune: true
+    contextWindow: 1000000
+    maxTokens: 64000
+    image: true
+    efforts: { low: low, medium: medium, high: high }
+```
+
+The card's defaults and switches are stored per browser and govern manual
+actions; the automatic runs read the configuration above.
 
 ## Behaviour worth knowing
 
-- **Nothing is written for a model whose catalog entry declares no reasoning**:
-  such a model is left with no `reasoningEfforts` instead of being pinned to
-  `false`, so a gateway that does reason is not disabled by a catalog fact.
-- **A toggle-only reasoning entry** (the catalog says "thinks" but lists no
-  levels) receives the configured default ladder.
-- **Only models in the user configuration layer are written.** Providers that
+- **A model whose catalog entry declares no reasoning** is left with no
+  `reasoningEfforts` instead of being pinned to `false`, so a gateway that does
+  reason is not disabled by a catalog fact.
+- **A toggle-only reasoning entry** receives the configured default ladder.
+- **Only providers in the user configuration layer are written.** Providers that
   arrive from a lower layer are reported but left alone, because rewriting them
   by array index would be unsound.
+- **Pruning is skipped** when a listing fails, comes back empty, or the route
+  declares no endpoint. That is the difference between "the gateway dropped
+  these" and "we could not ask".
+- **Revision conflicts** (the Models page saving while this runs) recompute and
+  retry once instead of overwriting.
 - **The catalog is cached** for twelve hours under `$DSH_HOME/model-fill/`;
-  **Refresh catalog** forces a new download, and a network failure falls back
-  to the cached copy.
+  **Refresh catalog** forces a new download and falls back to the cache offline.
 
 ## Limits
 
 - models.dev describes the official model. A gateway may route an id to a
   different upstream, so the catalog answer is the most likely one, not a
-  measured one. The unconfirmed rows exist precisely for that case.
-- Matching cannot invent a model the catalog never listed; those rows always
-  take the defaults.
-- The card edits defaults per browser (`localStorage`), which is where they are
-  typed; the capability writes themselves live in the profile.
+  measured one.
+- Matching cannot invent a model the catalog never listed; those rows take the
+  defaults.
+- Defaults are edited in the browser (`localStorage`), so they do not travel
+  between browsers; the capability writes themselves live in the profile.
+- Automatic runs write without asking. They are idempotent when
+  `onlyEmpty: true`, but a gateway that temporarily reports a short list would
+  make pruning remove models; set `prune: false` to opt out of removals.
 
 ## Development
 
 ```sh
-node --test test/                       # 15 pure-logic tests, offline
+node --test test/                       # 24 pure and mocked-host tests, offline
 node scripts/smoke.mjs <api.json> <cordis.patch.yml> [provider]
 ```
 

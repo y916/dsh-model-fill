@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   buildIndex, buildPlan, catalogSize, compactCatalog, effortsOf, idKeys, imageOf,
-  matchModel, nameKeys, opsOf, proposedFor, summarize,
+  matchModel, nameKeys, opsOf, planProviderSync, proposedFor, summarize, syncOps,
 } from '../lib/core.js'
 
 /** A miniature models.dev document with the shapes the real one uses. */
@@ -245,4 +245,43 @@ test('summarize counts rows and fields', () => {
   assert.deepEqual(summarize(rows), {
     total: 3, matched: 1, unmatched: 1, ambiguous: 1, rowsToWrite: 2, fieldsToWrite: 3,
   })
+})
+
+test('provider sync adds new models and prunes delisted ones', () => {
+  const existing = [
+    { id: 'z-ai/glm-5.3' },
+    { id: 'Kimi-K2.6' },
+    { id: 'gone-model' },
+  ]
+  const discovered = [
+    { id: 'z-ai/glm-5.3', name: 'GLM-5.3', contextWindow: 1000000, inputModalities: ['text', 'image'] },
+    { id: 'kimi-k2.6', name: 'Kimi K2.6' },
+    { id: 'brand-new', name: 'Brand New', maxTokens: 32000 },
+  ]
+  const sync = planProviderSync(existing, discovered, { prune: true })
+  assert.deepEqual(sync.adds.map(model => model.id), ['brand-new'])
+  assert.deepEqual(sync.removals, [2], 'only the model absent from the listing is dropped')
+  assert.equal(sync.kept, 2)
+})
+
+test('provider sync keeps delisted models when pruning is off or the listing is empty', () => {
+  const existing = [{ id: 'a' }, { id: 'b' }]
+  assert.deepEqual(planProviderSync(existing, [{ id: 'a' }], { prune: false }).removals, [])
+  assert.deepEqual(planProviderSync(existing, [], { prune: true }).removals, [],
+    'an empty listing says nothing and must not empty the configuration')
+  assert.deepEqual(planProviderSync(existing, undefined, { prune: true }).removals, [])
+})
+
+test('sync ops unset from the tail, then append whole entries', () => {
+  const existing = [{ id: 'keep' }, { id: 'gone-a' }, { id: 'gone-b' }]
+  const sync = { adds: [{ id: 'new-one', name: 'New One', contextWindow: 200000, inputModalities: ['text', 'image'] }], removals: [1, 2] }
+  assert.deepEqual(syncOps('gateway', existing, sync), [
+    { op: 'unset', path: ['providers', 'gateway', 'models', '2'] },
+    { op: 'unset', path: ['providers', 'gateway', 'models', '1'] },
+    {
+      op: 'set',
+      path: ['providers', 'gateway', 'models', '1'],
+      value: { id: 'new-one', name: 'New One', contextWindow: 200000, input: ['text', 'image'] },
+    },
+  ])
 })

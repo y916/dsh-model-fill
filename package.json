@@ -1,7 +1,7 @@
 {
   "name": "dsh-model-fill",
-  "version": "0.1.0",
-  "description": "Fill model capabilities for DSH pi-ai providers: real facts from models.dev when the model is known, configurable defaults (context, output cap, image input, thinking levels) when it is not.",
+  "version": "0.2.0",
+  "description": "Fill model capabilities for DSH pi-ai providers from models.dev, keep the model list in step with each gateway, and refresh it at startup, daily, or on demand · 为 DSH 自定义模型提供商补全能力参数，并随网关同步模型列表",
   "license": "MIT",
   "type": "module",
   "main": "./lib/index.js",
